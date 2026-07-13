@@ -1,0 +1,8 @@
+.git
+.idea
+build
+node_modules
+db.sqlite3
+django-runserver*.log
+*.pyc
+__pycache__
