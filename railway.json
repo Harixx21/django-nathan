@@ -6,8 +6,8 @@
   },
   "deploy": {
     "preDeployCommand": "python manage.py migrate",
-    "startCommand": "gunicorn nathan_django.wsgi --bind 0.0.0.0:$PORT",
-    "healthcheckPath": "/",
+    "startCommand": "sh -c \"gunicorn nathan_django.wsgi --bind 0.0.0.0:${PORT:-8000}\"",
+    "healthcheckPath": "/health/",
     "healthcheckTimeout": 300,
     "restartPolicyType": "ON_FAILURE",
     "restartPolicyMaxRetries": 10

@@ -11,6 +11,10 @@ def index(request):
     return render(request, "index.html")
 
 
+def health(request):
+    return HttpResponse("OK")
+
+
 def cart_table(request):
     rows = CartItem.objects.all()
     table_rows = "".join(

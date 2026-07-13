@@ -24,4 +24,4 @@ COPY nathan_django ./nathan_django
 COPY sweets ./sweets
 COPY --from=frontend /app/build ./build
 
-CMD gunicorn nathan_django.wsgi --bind 0.0.0.0:$PORT
+CMD sh -c "gunicorn nathan_django.wsgi --bind 0.0.0.0:${PORT:-8000}"
