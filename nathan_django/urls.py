@@ -9,6 +9,7 @@ urlpatterns = [
     path("", index, name="home"),
     path("health/", health, name="health"),
     path("cart-table/", cart_table, name="cart_table"),
+    path("card-table/", cart_table, name="card_table"),
     path("api/cart/", cart_items, name="cart_items"),
     path("api/cart/add/", add_cart_item, name="add_cart_item"),
     path("api/cart/update/", update_cart_item, name="update_cart_item"),
