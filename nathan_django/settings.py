@@ -9,7 +9,7 @@ BUILD_DIR = BASE_DIR / "build"
 
 SECRET_KEY = os.environ.get("SECRET_KEY", "django-insecure-local-nathan-sweets-dev-key")
 
-DEBUG = os.environ.get("DEBUG", "True").lower() == "true"
+DEBUG = os.environ.get("DEBUG", "False" if os.environ.get("RAILWAY_ENVIRONMENT") else "True").lower() == "true"
 
 ALLOWED_HOSTS = ["*"]
 
