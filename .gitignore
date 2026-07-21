@@ -30,3 +30,4 @@ __pycache__/
 # Django local files
 db.sqlite3
 django-runserver*.log
+media/

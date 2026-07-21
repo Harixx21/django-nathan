@@ -1,10 +1,15 @@
 import json
+from pathlib import Path
 
-from django.http import HttpResponse, JsonResponse
+from django.conf import settings
+from django.core.mail import EmailMessage
+from django.http import FileResponse, Http404, HttpResponse, JsonResponse
 from django.shortcuts import render
 from django.views.decorators.csrf import csrf_exempt
+from reportlab.lib.pagesizes import A4
+from reportlab.pdfgen import canvas
 
-from .models import CartItem
+from .models import CartItem, Order, OrderItem
 
 
 def index(request):
@@ -68,6 +73,63 @@ def cart_table(request):
     )
 
 
+def order_table(request):
+    rows = Order.objects.prefetch_related("items").all()
+    table_rows = "".join(
+        f"""
+        <tr>
+            <td>{order.id}</td>
+            <td>{order.customer_name}</td>
+            <td>{order.customer_phone or '-'}</td>
+            <td>{order.delivery_location}</td>
+            <td>{', '.join(f'{item.product_name} x {item.quantity}' for item in order.items.all())}</td>
+            <td>{'Yes' if order.email_sent else 'No'}</td>
+            <td><a href="/api/orders/{order.id}/pdf/">PDF</a></td>
+            <td>{order.created_at:%Y-%m-%d %H:%M}</td>
+        </tr>
+        """
+        for order in rows
+    )
+
+    return HttpResponse(
+        f"""
+        <!doctype html>
+        <html>
+        <head>
+            <meta charset="utf-8">
+            <title>Order Database Table</title>
+            <style>
+                body {{ font-family: Arial, sans-serif; margin: 32px; color: #3a2014; }}
+                table {{ border-collapse: collapse; width: 100%; }}
+                th, td {{ border: 1px solid #ddd; padding: 10px; text-align: left; vertical-align: top; }}
+                th {{ background: #fff1d2; }}
+                a {{ color: #a73830; font-weight: 700; }}
+            </style>
+        </head>
+        <body>
+            <h1>Order Database Table</h1>
+            <p><a href="/">Back to website</a></p>
+            <table>
+                <thead>
+                    <tr>
+                        <th>ID</th>
+                        <th>Name</th>
+                        <th>Phone</th>
+                        <th>Location</th>
+                        <th>Items</th>
+                        <th>Email Sent</th>
+                        <th>PDF</th>
+                        <th>Created</th>
+                    </tr>
+                </thead>
+                <tbody>{table_rows or '<tr><td colspan="8">No orders yet.</td></tr>'}</tbody>
+            </table>
+        </body>
+        </html>
+        """
+    )
+
+
 def serialize_cart_item(item):
     return {
         "id": item.id,
@@ -82,11 +144,150 @@ def serialize_cart_item(item):
     }
 
 
+def serialize_order(order):
+    return {
+        "id": order.id,
+        "customer_name": order.customer_name,
+        "customer_phone": order.customer_phone,
+        "delivery_location": order.delivery_location,
+        "notes": order.notes,
+        "email_sent": order.email_sent,
+        "pdf_url": f"/api/orders/{order.id}/pdf/",
+        "items": [
+            {
+                "product_name": item.product_name,
+                "category": item.category,
+                "price": item.price,
+                "quantity": item.quantity,
+            }
+            for item in order.items.all()
+        ],
+        "created_at": order.created_at.isoformat(),
+    }
+
+
 def parse_json_body(request):
     try:
         return json.loads(request.body.decode("utf-8") or "{}")
     except json.JSONDecodeError:
         return {}
+
+
+def draw_wrapped_text(pdf, text, x, y, max_chars=82, line_height=15):
+    words = str(text).split()
+    line = ""
+    for word in words:
+        candidate = f"{line} {word}".strip()
+        if len(candidate) > max_chars:
+            pdf.drawString(x, y, line)
+            y -= line_height
+            line = word
+        else:
+            line = candidate
+    if line:
+        pdf.drawString(x, y, line)
+        y -= line_height
+    return y
+
+
+def build_order_pdf(order):
+    order_dir = Path(settings.MEDIA_ROOT) / "orders"
+    order_dir.mkdir(parents=True, exist_ok=True)
+    pdf_path = order_dir / f"order-{order.id}.pdf"
+
+    pdf = canvas.Canvas(str(pdf_path), pagesize=A4)
+    width, height = A4
+    y = height - 54
+
+    pdf.setFont("Helvetica-Bold", 18)
+    pdf.drawString(54, y, "Nathan Sweets - Customer Order")
+    y -= 34
+
+    pdf.setFont("Helvetica", 11)
+    pdf.drawString(54, y, f"Order ID: {order.id}")
+    y -= 18
+    pdf.drawString(54, y, f"Customer Name: {order.customer_name}")
+    y -= 18
+    pdf.drawString(54, y, f"Phone: {order.customer_phone or '-'}")
+    y -= 18
+    pdf.drawString(54, y, f"Created: {order.created_at:%Y-%m-%d %H:%M}")
+    y -= 24
+
+    pdf.setFont("Helvetica-Bold", 12)
+    pdf.drawString(54, y, "Delivery Location")
+    y -= 18
+    pdf.setFont("Helvetica", 11)
+    y = draw_wrapped_text(pdf, order.delivery_location, 54, y)
+    y -= 12
+
+    if order.notes:
+        pdf.setFont("Helvetica-Bold", 12)
+        pdf.drawString(54, y, "Notes")
+        y -= 18
+        pdf.setFont("Helvetica", 11)
+        y = draw_wrapped_text(pdf, order.notes, 54, y)
+        y -= 12
+
+    pdf.setFont("Helvetica-Bold", 12)
+    pdf.drawString(54, y, "Items")
+    y -= 22
+    pdf.setFont("Helvetica-Bold", 10)
+    pdf.drawString(54, y, "Product")
+    pdf.drawString(260, y, "Category")
+    pdf.drawString(360, y, "Price")
+    pdf.drawRightString(width - 54, y, "Qty")
+    y -= 16
+    pdf.line(54, y, width - 54, y)
+    y -= 18
+
+    pdf.setFont("Helvetica", 10)
+    for item in order.items.all():
+        if y < 70:
+            pdf.showPage()
+            y = height - 54
+            pdf.setFont("Helvetica", 10)
+        pdf.drawString(54, y, item.product_name[:34])
+        pdf.drawString(260, y, item.category[:16])
+        pdf.drawString(360, y, item.price[:22])
+        pdf.drawRightString(width - 54, y, str(item.quantity))
+        y -= 18
+
+    y -= 12
+    pdf.setFont("Helvetica-Bold", 11)
+    total_quantity = sum(item.quantity for item in order.items.all())
+    pdf.drawString(54, y, f"Total Quantity: {total_quantity}")
+    pdf.save()
+
+    order.pdf_file_path = str(pdf_path.relative_to(settings.MEDIA_ROOT)).replace("\\", "/")
+    order.save(update_fields=["pdf_file_path"])
+    return pdf_path
+
+
+def send_order_email(order, pdf_path):
+    if not settings.EMAIL_IS_CONFIGURED:
+        raise RuntimeError("EMAIL_HOST_PASSWORD is not configured.")
+
+    item_lines = "\n".join(
+        f"- {item.product_name} x {item.quantity} ({item.price})"
+        for item in order.items.all()
+    )
+    message = EmailMessage(
+        subject=f"Nathan Sweets Order #{order.id} - {order.customer_name}",
+        body=(
+            f"New customer order received.\n\n"
+            f"Name: {order.customer_name}\n"
+            f"Phone: {order.customer_phone or '-'}\n"
+            f"Location: {order.delivery_location}\n"
+            f"Notes: {order.notes or '-'}\n\n"
+            f"Items:\n{item_lines}\n"
+        ),
+        from_email=settings.DEFAULT_FROM_EMAIL,
+        to=[settings.OWNER_EMAIL],
+    )
+    message.attach_file(pdf_path)
+    message.send(fail_silently=False)
+    order.email_sent = True
+    order.save(update_fields=["email_sent"])
 
 
 def cart_items(request):
@@ -178,3 +379,80 @@ def clear_cart(request):
 
     CartItem.objects.all().delete()
     return JsonResponse({"cleared": True})
+
+
+@csrf_exempt
+def submit_order(request):
+    if request.method != "POST":
+        return JsonResponse({"error": "Only POST is allowed."}, status=405)
+
+    data = parse_json_body(request)
+    customer_name = (data.get("customer_name") or "").strip()
+    customer_phone = (data.get("customer_phone") or "").strip()
+    delivery_location = (data.get("delivery_location") or "").strip()
+    notes = (data.get("notes") or "").strip()
+    items = data.get("items") or []
+
+    if not customer_name:
+        return JsonResponse({"error": "Customer name is required."}, status=400)
+    if not delivery_location:
+        return JsonResponse({"error": "Delivery location is required."}, status=400)
+    if not items:
+        return JsonResponse({"error": "Order items are required."}, status=400)
+
+    order = Order.objects.create(
+        customer_name=customer_name,
+        customer_phone=customer_phone,
+        delivery_location=delivery_location,
+        notes=notes,
+    )
+
+    for item in items:
+        product_name = (item.get("name") or item.get("product_name") or "").strip()
+        if not product_name:
+            continue
+        OrderItem.objects.create(
+            order=order,
+            product_name=product_name,
+            category=item.get("category") or "Sweets",
+            price=item.get("price") or "",
+            quantity=max(1, int(item.get("quantity") or 1)),
+        )
+
+    if not order.items.exists():
+        order.delete()
+        return JsonResponse({"error": "Order items are required."}, status=400)
+
+    pdf_path = build_order_pdf(order)
+    email_error = ""
+    try:
+        send_order_email(order, pdf_path)
+    except Exception as error:
+        email_error = str(error)
+
+    CartItem.objects.all().delete()
+    status = 201 if order.email_sent else 202
+    return JsonResponse(
+        {
+            "order": serialize_order(order),
+            "email_sent": order.email_sent,
+            "email_error": email_error,
+        },
+        status=status,
+    )
+
+
+def order_pdf(request, order_id):
+    try:
+        order = Order.objects.get(id=order_id)
+    except Order.DoesNotExist as exc:
+        raise Http404("Order not found.") from exc
+
+    if not order.pdf_file_path:
+        raise Http404("PDF not found.")
+
+    pdf_path = Path(settings.MEDIA_ROOT) / order.pdf_file_path
+    if not pdf_path.exists():
+        raise Http404("PDF not found.")
+
+    return FileResponse(open(pdf_path, "rb"), as_attachment=True, filename=f"order-{order.id}.pdf")

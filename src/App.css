@@ -39,6 +39,11 @@ button {
   cursor: pointer;
 }
 
+button:disabled {
+  cursor: not-allowed;
+  opacity: 0.68;
+}
+
 .site-header {
   position: sticky;
   top: 0;
@@ -899,6 +904,74 @@ button {
   top: 96px;
   display: grid;
   gap: 12px;
+}
+
+.checkout-form {
+  display: grid;
+  gap: 12px;
+  margin: 8px 0;
+}
+
+.checkout-form label {
+  display: grid;
+  gap: 8px;
+  color: var(--brown-soft);
+  font-size: 0.86rem;
+  font-weight: 800;
+}
+
+.checkout-form input,
+.checkout-form textarea {
+  width: 100%;
+  min-height: 46px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  padding: 0 13px;
+  background: #fffdf8;
+  color: var(--brown);
+  outline: none;
+}
+
+.checkout-form textarea {
+  min-height: 84px;
+  padding: 12px 13px;
+  resize: vertical;
+}
+
+.checkout-form input:focus,
+.checkout-form textarea:focus {
+  border-color: var(--saffron);
+  box-shadow: 0 0 0 4px rgba(217, 120, 22, 0.12);
+}
+
+.order-status {
+  display: grid;
+  gap: 8px;
+  padding: 12px;
+  border-radius: var(--radius);
+  font-size: 0.9rem;
+  font-weight: 800;
+  line-height: 1.45;
+}
+
+.order-status.success {
+  background: rgba(23, 118, 77, 0.12);
+  color: var(--green);
+}
+
+.order-status.warning {
+  background: rgba(217, 120, 22, 0.14);
+  color: #8a4307;
+}
+
+.order-status.error {
+  background: rgba(167, 56, 48, 0.12);
+  color: var(--rose);
+}
+
+.order-status a {
+  color: var(--brown);
+  text-decoration: underline;
 }
 
 .secondary-light,

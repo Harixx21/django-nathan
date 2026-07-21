@@ -435,11 +435,70 @@ function Gallery() {
   );
 }
 
-function CartPage({ cartItems, onNavigate, onUpdateQuantity, onRemoveItem, onClearCart }) {
+function CartPage({ cartItems, onNavigate, onUpdateQuantity, onRemoveItem, onClearCart, onSubmitOrder }) {
+  const [customerName, setCustomerName] = useState('');
+  const [customerPhone, setCustomerPhone] = useState('');
+  const [deliveryLocation, setDeliveryLocation] = useState('');
+  const [notes, setNotes] = useState('');
+  const [orderStatus, setOrderStatus] = useState(null);
+  const [isSubmitting, setIsSubmitting] = useState(false);
+
   const orderText = cartItems
     .map((item) => `${item.name} x ${item.quantity}`)
     .join(', ');
   const whatsappText = encodeURIComponent(`Hello Nathan Sweets, I want to order: ${orderText || 'fresh sweets'}`);
+
+  const submitOrder = async (event) => {
+    event.preventDefault();
+    setOrderStatus(null);
+
+    if (!customerName.trim() || !deliveryLocation.trim()) {
+      setOrderStatus({
+        type: 'error',
+        message: 'Name and delivery location are required.',
+      });
+      return;
+    }
+
+    setIsSubmitting(true);
+    try {
+      const data = await onSubmitOrder({
+        customer_name: customerName.trim(),
+        customer_phone: customerPhone.trim(),
+        delivery_location: deliveryLocation.trim(),
+        notes: notes.trim(),
+        items: cartItems,
+      });
+      const savedOrder = data.order;
+      const alertText = [
+        'Order saved successfully!',
+        `Name: ${savedOrder.customer_name}`,
+        `Items: ${savedOrder.items.map((item) => `${item.product_name} x ${item.quantity}`).join(', ')}`,
+        `Location: ${savedOrder.delivery_location}`,
+        data.email_sent ? 'Email sent to owner.' : 'Order saved and PDF created. Email needs Gmail SMTP setup.',
+      ].join('\n');
+      window.alert(alertText);
+      setOrderStatus({
+        type: data.email_sent ? 'success' : 'warning',
+        message: data.email_sent
+          ? `Order #${savedOrder.id} saved. PDF emailed to owner.`
+          : `Order #${savedOrder.id} saved and PDF created. Email is pending SMTP setup.`,
+        pdfUrl: savedOrder.pdf_url,
+      });
+      setCustomerName('');
+      setCustomerPhone('');
+      setDeliveryLocation('');
+      setNotes('');
+    } catch (error) {
+      setOrderStatus({
+        type: 'error',
+        message: 'Unable to save order. Please try again.',
+      });
+      console.error('Unable to submit order', error);
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
 
   return (
     <main className="page-shell">
@@ -481,6 +540,33 @@ function CartPage({ cartItems, onNavigate, onUpdateQuantity, onRemoveItem, onCle
               <h2>Order Summary</h2>
               <p><strong>{cartItems.reduce((total, item) => total + item.quantity, 0)}</strong> items selected</p>
               <p>Final price will be confirmed by shop based on quantity and availability.</p>
+              <form className="checkout-form" onSubmit={submitOrder}>
+                <label>
+                  Customer Name
+                  <input value={customerName} onChange={(event) => setCustomerName(event.target.value)} placeholder="Enter name" />
+                </label>
+                <label>
+                  Phone Number
+                  <input value={customerPhone} onChange={(event) => setCustomerPhone(event.target.value)} placeholder="Enter phone number" />
+                </label>
+                <label>
+                  Delivery Location
+                  <textarea value={deliveryLocation} onChange={(event) => setDeliveryLocation(event.target.value)} placeholder="Enter delivery address or pickup location" />
+                </label>
+                <label>
+                  Notes
+                  <textarea value={notes} onChange={(event) => setNotes(event.target.value)} placeholder="Any special request" />
+                </label>
+                {orderStatus && (
+                  <div className={`order-status ${orderStatus.type}`}>
+                    <span>{orderStatus.message}</span>
+                    {orderStatus.pdfUrl && <a href={orderStatus.pdfUrl}>Download PDF</a>}
+                  </div>
+                )}
+                <button className="btn primary" type="submit" disabled={isSubmitting}>
+                  {isSubmitting ? 'Saving Order...' : 'Save Order & Send Email'}
+                </button>
+              </form>
               <a className="btn whatsapp" href={`https://wa.me/919894935114?text=${whatsappText}`} target="_blank" rel="noreferrer">
                 Send WhatsApp Order
               </a>
@@ -910,6 +996,12 @@ function App() {
     });
   };
 
+  const submitOrder = async (orderData) => {
+    const data = await postJson('/api/orders/submit/', orderData);
+    setCart([]);
+    return data;
+  };
+
   const addProduct = (product) => {
     setProducts((items) => {
       const exists = items.some((item) => item.name.toLowerCase() === product.name.toLowerCase());
@@ -957,6 +1049,7 @@ function App() {
           onUpdateQuantity={updateCartQuantity}
           onRemoveItem={removeCartItem}
           onClearCart={clearCart}
+          onSubmitOrder={submitOrder}
         />
       )}
       {currentPage === 'admin' && (
