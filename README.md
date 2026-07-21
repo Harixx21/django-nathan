@@ -1,70 +1,99 @@
-# Getting Started with Create React App
+# Nathan Sweets - Full Stack Sweet Shop Website
 
-This project was bootstrapped with [Create React App](https://github.com/facebook/create-react-app).
+Nathan Sweets is a full stack shop website built for a local sweet store in Dindigul. The project combines a polished React storefront with a Django backend so customers can browse sweets and snacks, add items to cart, submit orders, and generate a PDF order copy for the shop owner.
 
-## Available Scripts
+## Portfolio Summary
 
-In the project directory, you can run:
+Built a responsive e-commerce style website for a traditional sweets shop with customer ordering, cart persistence, owner admin controls, PDF order generation, and email-ready order notifications.
 
-### `npm start`
+## Key Features
 
-Runs the app in the development mode.\
-Open [http://localhost:3000](http://localhost:3000) to view it in your browser.
+- Responsive React storefront with Home, About, Menu, Highlights, Offers, Gallery, Contact, Cart, and Admin pages.
+- Product menu with category filters, search, price display, product images, and add-to-cart actions.
+- Cart workflow with quantity update, item removal, clear cart, order notes, phone number, and delivery location fields.
+- Django API integration for saving cart items, updating quantities, clearing cart data, and submitting orders.
+- Order management backend using Django models for cart items, orders, and order line items.
+- Automatic PDF generation for each submitted order using ReportLab.
+- Email notification flow for owner order alerts when SMTP environment variables are configured.
+- Owner admin page with passcode access, menu item add/edit/remove controls, and cart/menu summary cards.
+- Database table views for checking saved cart and order records from the browser.
+- WhatsApp order link and Google Maps location integration for real customer contact flow.
+- Production-ready deployment setup with Docker, Railway configuration, static build serving, and health check route.
 
-The page will reload when you make changes.\
-You may also see any lint errors in the console.
+## Tech Stack
 
-### `npm test`
+- Frontend: React, CSS, Create React App
+- Backend: Django, SQLite, dj-database-url
+- PDF: ReportLab
+- Deployment: Docker, Railway
 
-Launches the test runner in the interactive watch mode.\
-See the section about [running tests](https://facebook.github.io/create-react-app/docs/running-tests) for more information.
+## Project Highlights
 
-### `npm run build`
+- Designed a local-business friendly UI with product cards, gallery images, festive offers, reviews, and contact actions.
+- Connected frontend cart actions to Django API endpoints so selected products are stored on the backend.
+- Created a complete order submission flow that stores customer details, saves order items, creates a downloadable PDF, and clears the cart after checkout.
+- Added owner-focused tools for quick menu updates and simple order visibility without needing a separate admin dashboard.
 
-Builds the app for production to the `build` folder.\
-It correctly bundles React in production mode and optimizes the build for the best performance.
+## Run Locally
 
-The build is minified and the filenames include the hashes.\
-Your app is ready to be deployed!
+Install frontend dependencies:
 
-See the section about [deployment](https://facebook.github.io/create-react-app/docs/deployment) for more information.
+```bash
+npm install
+```
 
-### `npm run eject`
+Build the React app:
 
-**Note: this is a one-way operation. Once you `eject`, you can't go back!**
+```bash
+npm run build
+```
 
-If you aren't satisfied with the build tool and configuration choices, you can `eject` at any time. This command will remove the single build dependency from your project.
+Install backend dependencies:
 
-Instead, it will copy all the configuration files and the transitive dependencies (webpack, Babel, ESLint, etc) right into your project so you have full control over them. All of the commands except `eject` will still work, but they will point to the copied scripts so you can tweak them. At this point you're on your own.
+```bash
+pip install -r requirements.txt
+```
 
-You don't have to ever use `eject`. The curated feature set is suitable for small and middle deployments, and you shouldn't feel obligated to use this feature. However we understand that this tool wouldn't be useful if you couldn't customize it when you are ready for it.
+Run Django migrations:
 
-## Learn More
+```bash
+python manage.py migrate
+```
 
-You can learn more in the [Create React App documentation](https://facebook.github.io/create-react-app/docs/getting-started).
+Start the Django server:
 
-To learn React, check out the [React documentation](https://reactjs.org/).
+```bash
+python manage.py runserver
+```
 
-### Code Splitting
+Open the app at:
 
-This section has moved here: [https://facebook.github.io/create-react-app/docs/code-splitting](https://facebook.github.io/create-react-app/docs/code-splitting)
+```text
+http://127.0.0.1:8000/
+```
 
-### Analyzing the Bundle Size
+## Useful Routes
 
-This section has moved here: [https://facebook.github.io/create-react-app/docs/analyzing-the-bundle-size](https://facebook.github.io/create-react-app/docs/analyzing-the-bundle-size)
+- Website: `/`
+- Health check: `/health/`
+- Cart table: `/cart-table/`
+- Order table: `/order-table/`
+- Cart API: `/api/cart/`
+- Submit order API: `/api/orders/submit/`
 
-### Making a Progressive Web App
+## Environment Variables
 
-This section has moved here: [https://facebook.github.io/create-react-app/docs/making-a-progressive-web-app](https://facebook.github.io/create-react-app/docs/making-a-progressive-web-app)
+Email sending is optional. Without SMTP variables, orders are still saved and PDFs are generated.
 
-### Advanced Configuration
-
-This section has moved here: [https://facebook.github.io/create-react-app/docs/advanced-configuration](https://facebook.github.io/create-react-app/docs/advanced-configuration)
-
-### Deployment
-
-This section has moved here: [https://facebook.github.io/create-react-app/docs/deployment](https://facebook.github.io/create-react-app/docs/deployment)
-
-### `npm run build` fails to minify
-
-This section has moved here: [https://facebook.github.io/create-react-app/docs/troubleshooting#npm-run-build-fails-to-minify](https://facebook.github.io/create-react-app/docs/troubleshooting#npm-run-build-fails-to-minify)
+```text
+OWNER_EMAIL=
+DEFAULT_FROM_EMAIL=
+EMAIL_HOST_USER=
+EMAIL_HOST_PASSWORD=
+EMAIL_HOST=smtp.gmail.com
+EMAIL_PORT=587
+EMAIL_USE_TLS=True
+SECRET_KEY=
+DATABASE_URL=
+DEBUG=False
+```
