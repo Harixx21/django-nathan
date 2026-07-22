@@ -431,12 +431,21 @@ def submit_order(request):
         order.delete()
         return JsonResponse({"error": "Order items are required."}, status=400)
 
-    pdf_path = build_order_pdf(order)
-    email_error = ""
+    pdf_path = None
+    pdf_error = ""
     try:
-        send_order_email(order, pdf_path)
+        pdf_path = build_order_pdf(order)
     except Exception as error:
-        email_error = str(error)
+        pdf_error = str(error)
+
+    email_error = ""
+    if pdf_path:
+        try:
+            send_order_email(order, pdf_path)
+        except Exception as error:
+            email_error = str(error)
+    elif pdf_error:
+        email_error = f"PDF failed: {pdf_error}"
 
     CartItem.objects.all().delete()
     status = 201 if order.email_sent else 202
@@ -445,6 +454,7 @@ def submit_order(request):
             "order": serialize_order(order),
             "email_sent": order.email_sent,
             "email_error": email_error,
+            "pdf_error": pdf_error,
         },
         status=status,
     )
