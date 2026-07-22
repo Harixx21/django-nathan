@@ -7,6 +7,15 @@ import dj_database_url
 BASE_DIR = Path(__file__).resolve().parent.parent
 BUILD_DIR = BASE_DIR / "build"
 
+ENV_FILE = BASE_DIR / ".env"
+if ENV_FILE.exists():
+    for line in ENV_FILE.read_text().splitlines():
+        line = line.strip()
+        if not line or line.startswith("#") or "=" not in line:
+            continue
+        key, value = line.split("=", 1)
+        os.environ.setdefault(key.strip(), value.strip().strip('"').strip("'"))
+
 SECRET_KEY = os.environ.get("SECRET_KEY", "django-insecure-local-nathan-sweets-dev-key")
 
 DEBUG = os.environ.get("DEBUG", "False" if os.environ.get("RAILWAY_ENVIRONMENT") else "True").lower() == "true"

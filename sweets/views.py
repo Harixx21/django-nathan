@@ -298,6 +298,14 @@ def cart_items(request):
     return JsonResponse({"items": [serialize_cart_item(item) for item in items]})
 
 
+def order_items(request):
+    if request.method != "GET":
+        return JsonResponse({"error": "Only GET is allowed."}, status=405)
+
+    orders = Order.objects.prefetch_related("items").all()[:50]
+    return JsonResponse({"orders": [serialize_order(order) for order in orders]})
+
+
 @csrf_exempt
 def add_cart_item(request):
     if request.method != "POST":

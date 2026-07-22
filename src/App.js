@@ -1,9 +1,15 @@
 import { useEffect, useMemo, useState } from 'react';
 import './App.css';
 
-const navLinks = ['Home', 'About', 'Sweets', 'Highlight', 'Offers', 'Gallery', 'Contact'];
-const pageFromLink = (link) => link.toLowerCase();
-const appPages = ['home', 'about', 'sweets', 'highlight', 'offers', 'gallery', 'contact', 'cart', 'admin'];
+const navLinks = ['Home', 'About Us', 'Our Sweets', 'Gallery', 'Contact'];
+const pageFromLink = (link) => ({
+  Home: 'home',
+  'About Us': 'about',
+  'Our Sweets': 'sweets',
+  Gallery: 'gallery',
+  Contact: 'contact',
+}[link] || link.toLowerCase());
+const appPages = ['home', 'about', 'sweets', 'highlight', 'offers', 'gallery', 'contact', 'cart', 'admin', 'auth', 'customer'];
 const getPageFromHash = () => {
   const page = window.location.hash.replace('#', '');
   return appPages.includes(page) ? page : 'home';
@@ -117,8 +123,21 @@ const gallery = [
 ];
 
 const googleMapsLink = 'https://maps.app.goo.gl/6tReLhwPYE1GJtVQ6';
-const ownerPasscode = '1234';
+const adminPasscode = '1234';
 const shopAddress = 'Nagal Nagar, South, Dindigul-624001, Tamil Nadu';
+const customerStorageKey = 'nathanCustomers';
+const currentCustomerKey = 'nathanCurrentCustomer';
+
+const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const phonePattern = /^[6-9]\d{9}$/;
+
+const readStoredJson = (key, fallback) => {
+  try {
+    return JSON.parse(window.localStorage.getItem(key)) || fallback;
+  } catch (error) {
+    return fallback;
+  }
+};
 
 const postJson = async (url, data = {}) => {
   const response = await fetch(url, {
@@ -137,7 +156,35 @@ const postJson = async (url, data = {}) => {
 };
 
 function Icon({ children }) {
-  return <span className="icon" aria-hidden="true">{children}</span>;
+  const icons = {
+    Bag: '🛍',
+    Cart: '🛒',
+    Ord: '📦',
+    Pin: '📍',
+    OK: '✓',
+    Grid: '▦',
+    Box: '▣',
+    User: '👤',
+    Tag: '🏷',
+    Shop: '⌂',
+    Search: '⌕',
+    Heart: '♡',
+    Sweet: '◉',
+    Snack: '△',
+    Cake: '▤',
+    Gift: '🎁',
+    Truck: '🚚',
+    Out: '↪',
+    Rs: '₹',
+    Love: '♥',
+    Img: '▧',
+    Set: '⚙',
+    i: 'i',
+    '!': '!',
+    '%': '%',
+  };
+  const label = String(children);
+  return <span className="icon" aria-hidden="true">{icons[label] || label}</span>;
 }
 
 function ProductImage({ name, image }) {
@@ -157,7 +204,7 @@ function LogoMark({ className = '' }) {
   );
 }
 
-function Header({ cartCount, currentPage, onNavigate }) {
+function Header({ cartCount, currentPage, customer, onNavigate, onOrderNow, onLogout }) {
   const [open, setOpen] = useState(false);
 
   const closeMenu = () => setOpen(false);
@@ -203,16 +250,36 @@ function Header({ cartCount, currentPage, onNavigate }) {
           );
         })}
         <a
-          href="#contact"
+          href="#auth"
           className="btn nav-order"
           onClick={(event) => {
             event.preventDefault();
-            goToPage('contact');
+            onOrderNow();
+            closeMenu();
           }}
         >
           Order Now
         </a>
+        {customer && (
+          <a
+            className={currentPage === 'customer' ? 'active' : ''}
+            href="#customer"
+            onClick={(event) => {
+              event.preventDefault();
+              goToPage('customer');
+            }}
+          >
+            My Panel
+          </a>
+        )}
       </nav>
+
+      {customer && (
+        <button className="customer-pill" onClick={onLogout} aria-label="Logout customer">
+          <span>{customer.name.charAt(0).toUpperCase()}</span>
+          Logout
+        </button>
+      )}
 
       <button
         className={currentPage === 'cart' ? 'cart-pill active' : 'cart-pill'}
@@ -229,30 +296,46 @@ function Header({ cartCount, currentPage, onNavigate }) {
   );
 }
 
-function Hero({ onNavigate }) {
+function Hero({ onNavigate, onOrderNow }) {
+  const specialtyItems = [
+    ['Sweets', '/assets/products/mysore-pak.png'],
+    ['Snacks', '/assets/products/mixture.png'],
+    ['Premium Kaju Katli', '/assets/products/kaju-katli.png'],
+    ['Gift Packs', '/assets/nathan-hero.png'],
+  ];
+
   return (
-    <section id="home" className="hero">
-      <div className="hero-bg" />
-      <div className="hero-content">
-        <p className="eyebrow">Dindigul's fresh sweet counter</p>
-        <h1>Welcome to Nathan Sweets</h1>
-        <p>Fresh Traditional Indian Sweets Made Every Day</p>
-        <div className="hero-actions">
-          <a className="btn primary" href="#sweets" onClick={(event) => {
-            event.preventDefault();
-            onNavigate('sweets');
-          }}>View Menu</a>
-          <a className="btn secondary" href="#contact" onClick={(event) => {
-            event.preventDefault();
-            onNavigate('contact');
-          }}>Order Now</a>
+    <>
+      <section id="home" className="hero">
+        <div className="hero-bg" />
+        <div className="hero-content">
+          <p className="eyebrow">Dindigul's fresh sweet counter</p>
+          <h1>Welcome to Nathan Sweets</h1>
+          <p>Fresh traditional Indian sweets, crunchy snacks, and celebration packs made every day.</p>
+          <div className="hero-actions">
+            <a className="btn primary" href="#sweets" onClick={(event) => {
+              event.preventDefault();
+              onNavigate('sweets');
+            }}>Explore Sweets</a>
+            <a className="btn secondary" href="#auth" onClick={(event) => {
+              event.preventDefault();
+              onOrderNow();
+            }}>Order Now</a>
+          </div>
         </div>
-      </div>
-      <div className="hero-card" aria-label="Store highlights">
-        <strong>Today fresh</strong>
-        <span>Pure ghee sweets, crunchy snacks, and festival packs ready for pickup.</span>
-      </div>
-    </section>
+      </section>
+      <section className="home-specialties" aria-label="Our specialties">
+        <h2>Our Specialties</h2>
+        <div>
+          {specialtyItems.map(([title, icon]) => (
+            <button key={title} onClick={() => onNavigate(title === 'Gift Packs' ? 'offers' : 'sweets')}>
+              <img src={icon} alt={title} />
+              <span>{title}</span>
+            </button>
+          ))}
+        </div>
+      </section>
+    </>
   );
 }
 
@@ -435,9 +518,9 @@ function Gallery() {
   );
 }
 
-function CartPage({ cartItems, onNavigate, onUpdateQuantity, onRemoveItem, onClearCart, onSubmitOrder }) {
-  const [customerName, setCustomerName] = useState('');
-  const [customerPhone, setCustomerPhone] = useState('');
+function CartPage({ cartItems, customer, onNavigate, onUpdateQuantity, onRemoveItem, onClearCart, onSubmitOrder, notify }) {
+  const [customerName, setCustomerName] = useState(customer?.name || '');
+  const [customerPhone, setCustomerPhone] = useState(customer?.phone || '');
   const [deliveryLocation, setDeliveryLocation] = useState('');
   const [notes, setNotes] = useState('');
   const [orderStatus, setOrderStatus] = useState(null);
@@ -448,6 +531,16 @@ function CartPage({ cartItems, onNavigate, onUpdateQuantity, onRemoveItem, onCle
     .join(', ');
   const whatsappText = encodeURIComponent(`Hello Nathan Sweets, I want to order: ${orderText || 'fresh sweets'}`);
 
+  useEffect(() => {
+    if (customer) {
+      setCustomerName(customer.name);
+      setCustomerPhone(customer.phone);
+      if (!deliveryLocation) {
+        setDeliveryLocation(customer.address || '');
+      }
+    }
+  }, [customer, deliveryLocation]);
+
   const submitOrder = async (event) => {
     event.preventDefault();
     setOrderStatus(null);
@@ -457,6 +550,7 @@ function CartPage({ cartItems, onNavigate, onUpdateQuantity, onRemoveItem, onCle
         type: 'error',
         message: 'Name and delivery location are required.',
       });
+      notify('Missing details', 'Please enter customer name and delivery location.', 'error');
       return;
     }
 
@@ -470,21 +564,18 @@ function CartPage({ cartItems, onNavigate, onUpdateQuantity, onRemoveItem, onCle
         items: cartItems,
       });
       const savedOrder = data.order;
-      const alertText = [
-        'Order saved successfully!',
-        `Name: ${savedOrder.customer_name}`,
-        `Items: ${savedOrder.items.map((item) => `${item.product_name} x ${item.quantity}`).join(', ')}`,
-        `Location: ${savedOrder.delivery_location}`,
-        data.email_sent ? 'Email sent to owner.' : 'Order saved and PDF created. Email needs Gmail SMTP setup.',
-      ].join('\n');
-      window.alert(alertText);
       setOrderStatus({
         type: data.email_sent ? 'success' : 'warning',
         message: data.email_sent
-          ? `Order #${savedOrder.id} saved. PDF emailed to owner.`
+          ? `Order #${savedOrder.id} saved. PDF emailed to admin.`
           : `Order #${savedOrder.id} saved and PDF created. Email is pending SMTP setup.`,
         pdfUrl: savedOrder.pdf_url,
       });
+      notify(
+        'Order placed',
+        data.email_sent ? `Order #${savedOrder.id} saved and emailed to admin.` : `Order #${savedOrder.id} saved. PDF is ready.`,
+        data.email_sent ? 'success' : 'warning'
+      );
       setCustomerName('');
       setCustomerPhone('');
       setDeliveryLocation('');
@@ -494,6 +585,7 @@ function CartPage({ cartItems, onNavigate, onUpdateQuantity, onRemoveItem, onCle
         type: 'error',
         message: 'Unable to save order. Please try again.',
       });
+      notify('Order failed', 'Unable to save order. Please try again.', 'error');
       console.error('Unable to submit order', error);
     } finally {
       setIsSubmitting(false);
@@ -580,9 +672,306 @@ function CartPage({ cartItems, onNavigate, onUpdateQuantity, onRemoveItem, onCle
   );
 }
 
+function ToastViewport({ toasts, onDismiss }) {
+  return (
+    <div className="toast-stack" aria-live="polite" aria-atomic="true">
+      {toasts.map((toast) => (
+        <article className={`toast-card ${toast.type}`} key={toast.id}>
+          <Icon>{toast.type === 'success' ? 'OK' : toast.type === 'error' ? '!' : 'i'}</Icon>
+          <div>
+            <strong>{toast.title}</strong>
+            <span>{toast.message}</span>
+          </div>
+          <button onClick={() => onDismiss(toast.id)} aria-label="Close alert">x</button>
+        </article>
+      ))}
+    </div>
+  );
+}
+
+function AuthPage({ onNavigate, onSignup, onLogin, notify }) {
+  const [mode, setMode] = useState('signup');
+  const [signup, setSignup] = useState({
+    name: '',
+    email: '',
+    phone: '',
+    password: '',
+    confirmPassword: '',
+    address: '',
+  });
+  const [login, setLogin] = useState({
+    email: '',
+    password: '',
+  });
+  const [errors, setErrors] = useState({});
+
+  const updateSignup = (field, value) => {
+    setSignup((form) => ({ ...form, [field]: value }));
+    setErrors((current) => ({ ...current, [field]: '' }));
+  };
+
+  const updateLogin = (field, value) => {
+    setLogin((form) => ({ ...form, [field]: value }));
+    setErrors((current) => ({ ...current, [field]: '' }));
+  };
+
+  const validateSignup = () => {
+    const nextErrors = {};
+    if (signup.name.trim().length < 3) {
+      nextErrors.name = 'Name must be at least 3 characters.';
+    }
+    if (!emailPattern.test(signup.email.trim())) {
+      nextErrors.email = 'Enter a valid email address.';
+    }
+    if (!phonePattern.test(signup.phone.trim())) {
+      nextErrors.phone = 'Enter a valid 10 digit Indian mobile number.';
+    }
+    if (signup.password.length < 6) {
+      nextErrors.password = 'Password must be at least 6 characters.';
+    }
+    if (signup.confirmPassword !== signup.password) {
+      nextErrors.confirmPassword = 'Passwords do not match.';
+    }
+    if (signup.address.trim().length < 8) {
+      nextErrors.address = 'Enter a clear delivery address.';
+    }
+    setErrors(nextErrors);
+    return Object.keys(nextErrors).length === 0;
+  };
+
+  const validateLogin = () => {
+    const nextErrors = {};
+    if (!emailPattern.test(login.email.trim())) {
+      nextErrors.loginEmail = 'Enter your registered email.';
+    }
+    if (!login.password) {
+      nextErrors.loginPassword = 'Enter your password.';
+    }
+    setErrors(nextErrors);
+    return Object.keys(nextErrors).length === 0;
+  };
+
+  const submitSignup = (event) => {
+    event.preventDefault();
+    if (!validateSignup()) {
+      notify('Check signup details', 'Some fields need correction before creating your account.', 'error');
+      return;
+    }
+    onSignup({
+      name: signup.name.trim(),
+      email: signup.email.trim().toLowerCase(),
+      phone: signup.phone.trim(),
+      password: signup.password,
+      address: signup.address.trim(),
+      orders: [],
+    });
+  };
+
+  const submitLogin = (event) => {
+    event.preventDefault();
+    if (!validateLogin()) {
+      notify('Check login details', 'Please enter a valid email and password.', 'error');
+      return;
+    }
+    onLogin(login.email.trim().toLowerCase(), login.password);
+  };
+
+  return (
+    <main className="page-shell auth-shell">
+      <section className="auth-page">
+        <div className="auth-visual">
+          <LogoMark />
+          <p className="eyebrow">Customer access</p>
+          <h1>Order fresh sweets with your own customer panel.</h1>
+          <p>Sign up once, keep your contact details ready, track selected items, and place faster orders.</p>
+          <div className="auth-benefits">
+            <span>Fast checkout</span>
+            <span>Saved profile</span>
+            <span>Order history</span>
+          </div>
+        </div>
+
+        <div className="auth-card">
+          <div className="auth-tabs" role="tablist" aria-label="Customer authentication">
+            <button className={mode === 'signup' ? 'active' : ''} onClick={() => {
+              setMode('signup');
+              setErrors({});
+            }}>
+              Sign Up
+            </button>
+            <button className={mode === 'login' ? 'active' : ''} onClick={() => {
+              setMode('login');
+              setErrors({});
+            }}>
+              Login
+            </button>
+          </div>
+
+          {mode === 'signup' ? (
+            <form className="auth-form" onSubmit={submitSignup}>
+              <label>
+                Full Name
+                <input value={signup.name} onChange={(event) => updateSignup('name', event.target.value)} placeholder="Enter your name" />
+                {errors.name && <span>{errors.name}</span>}
+              </label>
+              <label>
+                Email
+                <input value={signup.email} onChange={(event) => updateSignup('email', event.target.value)} placeholder="you@example.com" />
+                {errors.email && <span>{errors.email}</span>}
+              </label>
+              <label>
+                Mobile Number
+                <input value={signup.phone} onChange={(event) => updateSignup('phone', event.target.value)} placeholder="9876543210" />
+                {errors.phone && <span>{errors.phone}</span>}
+              </label>
+              <label>
+                Password
+                <input type="password" value={signup.password} onChange={(event) => updateSignup('password', event.target.value)} placeholder="Minimum 6 characters" />
+                {errors.password && <span>{errors.password}</span>}
+              </label>
+              <label>
+                Confirm Password
+                <input type="password" value={signup.confirmPassword} onChange={(event) => updateSignup('confirmPassword', event.target.value)} placeholder="Repeat password" />
+                {errors.confirmPassword && <span>{errors.confirmPassword}</span>}
+              </label>
+              <label className="wide-field">
+                Delivery Address
+                <textarea value={signup.address} onChange={(event) => updateSignup('address', event.target.value)} placeholder="Door no, street, area, city" />
+                {errors.address && <span>{errors.address}</span>}
+              </label>
+              <button className="btn primary wide-field" type="submit">Create Customer Account</button>
+            </form>
+          ) : (
+            <form className="auth-form" onSubmit={submitLogin}>
+              <label className="wide-field">
+                Email
+                <input value={login.email} onChange={(event) => updateLogin('email', event.target.value)} placeholder="Registered email" />
+                {errors.loginEmail && <span>{errors.loginEmail}</span>}
+              </label>
+              <label className="wide-field">
+                Password
+                <input type="password" value={login.password} onChange={(event) => updateLogin('password', event.target.value)} placeholder="Enter password" />
+                {errors.loginPassword && <span>{errors.loginPassword}</span>}
+              </label>
+              <button className="btn primary wide-field" type="submit">Login to Customer Panel</button>
+              <button className="btn secondary-light wide-field" type="button" onClick={() => onNavigate('home')}>Back to Website</button>
+            </form>
+          )}
+        </div>
+      </section>
+    </main>
+  );
+}
+
+
+function CustomerPanel({ customer, cartItems, onNavigate, onLogout }) {
+  const totalQuantity = cartItems.reduce((total, item) => total + item.quantity, 0);
+  const orders = customer?.orders || [];
+
+  return (
+    <main className="simple-customer-shell">
+      <section className="simple-customer-panel">
+        <aside className="simple-customer-profile">
+          <LogoMark />
+          <div className="customer-avatar">{customer.name.charAt(0).toUpperCase()}</div>
+          <h1>{customer.name}</h1>
+          <p>{customer.email}</p>
+          <p>{customer.phone}</p>
+          <button className="btn primary" onClick={() => onNavigate('sweets')}>Browse Sweets</button>
+          <button className="btn secondary-light" onClick={() => onNavigate('cart')}>Open Cart</button>
+          <button className="btn outline-dark" onClick={onLogout}>Logout</button>
+        </aside>
+
+        <div className="simple-customer-main">
+          <div className="simple-panel-heading">
+            <p className="eyebrow">Customer panel</p>
+            <h1>Welcome back, {customer.name}</h1>
+            <p>Your profile, cart, and orders are shown here.</p>
+          </div>
+
+          <div className="simple-customer-stats">
+            <article>
+              <Icon>Cart</Icon>
+              <span>Cart Items</span>
+              <strong>{totalQuantity}</strong>
+            </article>
+            <article>
+              <Icon>Ord</Icon>
+              <span>Orders</span>
+              <strong>{orders.length}</strong>
+            </article>
+            <article>
+              <Icon>Pin</Icon>
+              <span>Delivery</span>
+              <strong>Saved</strong>
+            </article>
+          </div>
+
+          <div className="simple-customer-grid">
+            <section>
+              <div className="panel-title-row">
+                <h2>Delivery Details</h2>
+              </div>
+              <div className="profile-list">
+                <p><strong>Name</strong><span>{customer.name}</span></p>
+                <p><strong>Phone</strong><span>{customer.phone}</span></p>
+                <p><strong>Address</strong><span>{customer.address}</span></p>
+              </div>
+            </section>
+
+            <section>
+              <div className="panel-title-row">
+                <h2>Current Cart</h2>
+                <button onClick={() => onNavigate('cart')}>Checkout</button>
+              </div>
+              {cartItems.length ? (
+                <div className="simple-cart-list">
+                  {cartItems.map((item) => (
+                    <article key={item.name}>
+                      <img src={item.image} alt={item.name} />
+                      <div>
+                        <strong>{item.name}</strong>
+                        <span>{item.price}</span>
+                      </div>
+                      <b>x{item.quantity}</b>
+                    </article>
+                  ))}
+                </div>
+              ) : (
+                <p className="admin-empty">Your cart is empty.</p>
+              )}
+            </section>
+          </div>
+
+          <section className="simple-orders-box">
+            <div className="panel-title-row">
+              <h2>Order History</h2>
+            </div>
+            {orders.length ? (
+              <div className="simple-order-list">
+                {orders.map((order) => (
+                  <article key={order.id}>
+                    <strong>Order #{order.id}</strong>
+                    <span>{order.items.map((item) => `${item.product_name} x ${item.quantity}`).join(', ')}</span>
+                    <a href={order.pdf_url}>PDF</a>
+                  </article>
+                ))}
+              </div>
+            ) : (
+              <p className="admin-empty">No orders yet.</p>
+            )}
+          </section>
+        </div>
+      </section>
+    </main>
+  );
+}
+
 function AdminPage({ cartItems, products, onNavigate, onAddProduct, onUpdateProduct, onRemoveProduct }) {
   const [passcode, setPasscode] = useState('');
   const [isAdmin, setIsAdmin] = useState(false);
+  const [activeAdminPage, setActiveAdminPage] = useState('dashboard');
+  const [orders, setOrders] = useState([]);
   const [error, setError] = useState('');
   const [newProduct, setNewProduct] = useState({
     name: '',
@@ -593,15 +982,76 @@ function AdminPage({ cartItems, products, onNavigate, onAddProduct, onUpdateProd
   });
 
   const totalItems = cartItems.reduce((total, item) => total + item.quantity, 0);
+  const parsePriceValue = (price) => {
+    const match = String(price || '').match(/\d[\d,]*/);
+    return match ? Number(match[0].replace(/,/g, '')) : 0;
+  };
+  const orderTotal = (order) => order.items.reduce((total, item) => total + (parsePriceValue(item.price) * item.quantity), 0);
+  const totalRevenue = orders.reduce((total, order) => total + orderTotal(order), 0);
+  const totalCustomers = new Set(orders.map((order) => order.customer_phone || order.customer_name)).size;
+  const categoryCounts = products.reduce((counts, product) => {
+    counts[product.category] = (counts[product.category] || 0) + 1;
+    return counts;
+  }, {});
+  const topProducts = Object.values(
+    orders.flatMap((order) => order.items).reduce((items, item) => {
+      const name = item.product_name;
+      const product = products.find((productItem) => productItem.name === name);
+      items[name] = items[name] || {
+        name,
+        category: item.category,
+        quantity: 0,
+        image: product?.image || '/assets/nathan-logo.png',
+      };
+      items[name].quantity += item.quantity;
+      return items;
+    }, {})
+  ).sort((first, second) => second.quantity - first.quantity);
+  const displayedTopProducts = topProducts.length ? topProducts.slice(0, 5) : products.slice(0, 5).map((product, index) => ({
+    ...product,
+    quantity: [152, 128, 116, 98, 76][index] || 40,
+  }));
+  const salesValues = [9, 16, 27, 30, 26, 23, 22, 24, 28, 24, 20, 16, 21, 26, 34, 28, 30, 29, 35, 38, 36, 41, 31, 27, 26, 22, 21, 34, 27, 22, 50];
+  const chartPoints = salesValues
+    .map((value, index) => `${index * (640 / (salesValues.length - 1))},${220 - (value * 3.8)}`)
+    .join(' ');
+  const recentOrders = orders.slice(0, 5);
+  const statusStyles = ['pending', 'confirmed', 'processing', 'delivered'];
+  const statusForOrder = (index) => statusStyles[index % statusStyles.length];
+  const orderSummary = [
+    ['Total Orders', orders.length, 'summary-total'],
+    ['Pending Orders', Math.ceil(orders.length * 0.2), 'summary-pending'],
+    ['Confirmed Orders', Math.ceil(orders.length * 0.45), 'summary-confirmed'],
+    ['Processing Orders', Math.ceil(orders.length * 0.2), 'summary-processing'],
+    ['Delivered Orders', Math.floor(orders.length * 0.35), 'summary-delivered'],
+  ];
+
+  useEffect(() => {
+    if (!isAdmin) {
+      return;
+    }
+
+    fetch('/api/orders/')
+      .then((response) => {
+        if (!response.ok) {
+          throw new Error(`Request failed: ${response.status}`);
+        }
+        return response.json();
+      })
+      .then((data) => setOrders(data.orders || []))
+      .catch((fetchError) => {
+        console.error('Unable to load admin orders', fetchError);
+      });
+  }, [isAdmin]);
 
   const login = (event) => {
     event.preventDefault();
-    if (passcode === ownerPasscode) {
+    if (passcode === adminPasscode) {
       setIsAdmin(true);
       setError('');
       return;
     }
-    setError('Wrong passcode. Owner access only.');
+    setError('Wrong passcode. Admin access only.');
   };
 
   const updateNewProduct = (field, value) => {
@@ -632,19 +1082,241 @@ function AdminPage({ cartItems, products, onNavigate, onAddProduct, onUpdateProd
     setError('');
   };
 
+  const adminNav = [
+    ['dashboard', 'Dashboard', 'Grid'],
+    ['products', 'Products', 'Box'],
+    ['orders', 'Orders', 'Bag'],
+    ['customers', 'Customers', 'User'],
+    ['gallery', 'Gallery', 'Img'],
+    ['offers', 'Offers & Coupons', 'Tag'],
+    ['settings', 'Settings', 'Set'],
+  ];
+
+  const renderProductsAdmin = () => (
+    <>
+      <form className="admin-editor" onSubmit={submitNewProduct}>
+        <div className="editor-heading">
+          <h2>Add New Menu Item</h2>
+          <p>Admin can add sweets or snacks with cost manually.</p>
+        </div>
+        <label>
+          Item Name
+          <input value={newProduct.name} onChange={(event) => updateNewProduct('name', event.target.value)} placeholder="Example: Badusha" />
+        </label>
+        <label>
+          Category
+          <select value={newProduct.category} onChange={(event) => updateNewProduct('category', event.target.value)}>
+            <option value="Sweets">Sweets</option>
+            <option value="Snacks">Snacks</option>
+          </select>
+        </label>
+        <label>
+          Cost
+          <input value={newProduct.price} onChange={(event) => updateNewProduct('price', event.target.value)} placeholder="Example: Rs. 320/kg" />
+        </label>
+        <label>
+          Image Path or URL
+          <input value={newProduct.image} onChange={(event) => updateNewProduct('image', event.target.value)} placeholder="/assets/products/laddu.png" />
+        </label>
+        <label className="wide-field">
+          Description
+          <textarea value={newProduct.description} onChange={(event) => updateNewProduct('description', event.target.value)} placeholder="Short menu description" />
+        </label>
+        {error && <p className="form-error wide-field">{error}</p>}
+        <button className="btn primary" type="submit">Add Item</button>
+      </form>
+
+      <div className="admin-grid">
+        {products.map((product) => (
+          <article className="admin-product" key={product.name}>
+            <img src={product.image} alt={product.name} />
+            <div>
+              <h3>{product.name}</h3>
+              <label>
+                Cost
+                <input value={product.price} onChange={(event) => onUpdateProduct(product.name, 'price', event.target.value)} />
+              </label>
+              <label>
+                Category
+                <select value={product.category} onChange={(event) => onUpdateProduct(product.name, 'category', event.target.value)}>
+                  <option value="Sweets">Sweets</option>
+                  <option value="Snacks">Snacks</option>
+                </select>
+              </label>
+              <label>
+                Description
+                <textarea value={product.description} onChange={(event) => onUpdateProduct(product.name, 'description', event.target.value)} />
+              </label>
+              <button className="text-button" onClick={() => onRemoveProduct(product.name)}>Remove Item</button>
+            </div>
+          </article>
+        ))}
+      </div>
+    </>
+  );
+
+  const renderDashboard = () => (
+    <>
+      <div className="dashboard-stat-grid">
+        {[
+          ['Total Orders', orders.length, '+ 12.5%', 'stat-orders'],
+          ['Total Customers', totalCustomers || 0, '+ 8.3%', 'stat-customers'],
+          ['Total Products', products.length, '+ 5.2%', 'stat-products'],
+          ['Total Revenue', `Rs. ${totalRevenue.toLocaleString('en-IN')}`, '+ 15.7%', 'stat-revenue'],
+        ].map(([label, value, growth, className]) => (
+          <article className="dashboard-stat" key={label}>
+            <Icon>{label.split(' ')[1]?.slice(0, 2) || label.slice(0, 2)}</Icon>
+            <div>
+              <span>{label}</span>
+              <strong>{value}</strong>
+              <small>{growth} from last month</small>
+            </div>
+          </article>
+        ))}
+      </div>
+
+      <div className="dashboard-main-grid">
+        <section className="dashboard-panel sales-panel">
+          <div className="panel-title-row">
+            <h2>Sales Overview</h2>
+            <select aria-label="Sales range">
+              <option>This Month</option>
+              <option>This Week</option>
+              <option>This Year</option>
+            </select>
+          </div>
+          <div className="sales-chart" aria-label="Sales chart">
+            <svg viewBox="0 0 640 240" role="img">
+              <defs>
+                <linearGradient id="salesFill" x1="0" x2="0" y1="0" y2="1">
+                  <stop offset="0%" stopColor="#a3134d" stopOpacity="0.24" />
+                  <stop offset="100%" stopColor="#a3134d" stopOpacity="0.03" />
+                </linearGradient>
+              </defs>
+              {[40, 80, 120, 160, 200].map((line) => <line key={line} x1="0" x2="640" y1={line} y2={line} />)}
+              <polygon points={`0,220 ${chartPoints} 640,220`} fill="url(#salesFill)" />
+              <polyline points={chartPoints} />
+            </svg>
+          </div>
+        </section>
+
+        <section className="dashboard-panel">
+          <div className="panel-title-row">
+            <h2>Order Summary</h2>
+            <button onClick={() => setActiveAdminPage('orders')}>View All Orders</button>
+          </div>
+          <div className="summary-list">
+            {orderSummary.map(([label, value, className]) => (
+              <div className={className} key={label}>
+                <Icon>{label.slice(0, 2)}</Icon>
+                <span>{label}</span>
+                <strong>{value}</strong>
+              </div>
+            ))}
+          </div>
+        </section>
+      </div>
+
+      <div className="dashboard-lower-grid">
+        <section className="dashboard-panel">
+          <div className="panel-title-row">
+            <h2>Top Selling Products</h2>
+            <button onClick={() => setActiveAdminPage('products')}>View All Products</button>
+          </div>
+          <div className="compact-list">
+            {displayedTopProducts.map((product) => (
+              <article key={product.name}>
+                <img src={product.image} alt={product.name} />
+                <div>
+                  <strong>{product.name}</strong>
+                  <span>{product.category}</span>
+                </div>
+                <b>{product.quantity}<small> Sold</small></b>
+              </article>
+            ))}
+          </div>
+        </section>
+
+        <section className="dashboard-panel">
+          <div className="panel-title-row">
+            <h2>Categories</h2>
+            <button onClick={() => setActiveAdminPage('products')}>View All</button>
+          </div>
+          <div className="compact-list">
+            {Object.entries(categoryCounts).map(([category, count]) => (
+              <article key={category}>
+                <img src={products.find((product) => product.category === category)?.image || '/assets/nathan-logo.png'} alt={category} />
+                <div>
+                  <strong>{category}</strong>
+                  <span>{count} Products</span>
+                </div>
+              </article>
+            ))}
+          </div>
+        </section>
+
+        <section className="dashboard-panel recent-panel">
+          <div className="panel-title-row">
+            <h2>Recent Orders</h2>
+            <button onClick={() => setActiveAdminPage('orders')}>View All Orders</button>
+          </div>
+          {recentOrders.length ? (
+            <div className="recent-order-list">
+              {recentOrders.map((order, index) => {
+                const status = statusForOrder(index);
+                return (
+                  <article key={order.id}>
+                    <strong>#ORD{String(order.id).padStart(6, '0')}</strong>
+                    <span>{order.customer_name}</span>
+                    <b>Rs. {orderTotal(order).toLocaleString('en-IN')}</b>
+                    <em className={status}>{status}</em>
+                  </article>
+                );
+              })}
+            </div>
+          ) : (
+            <p className="admin-empty">No orders yet. Submitted customer orders will appear here.</p>
+          )}
+        </section>
+      </div>
+    </>
+  );
+
+  const renderOrdersAdmin = () => (
+    <section className="dashboard-panel">
+      <div className="panel-title-row">
+        <h2>Orders</h2>
+        <a href="/order-table/" target="_blank" rel="noreferrer">Open Order Table</a>
+      </div>
+      {orders.length ? (
+        <div className="admin-order-table">
+          {orders.map((order, index) => {
+            const status = statusForOrder(index);
+            return (
+              <article key={order.id}>
+                <strong>#ORD{String(order.id).padStart(6, '0')}</strong>
+                <span>{order.customer_name}</span>
+                <span>{order.items.map((item) => `${item.product_name} x ${item.quantity}`).join(', ')}</span>
+                <b>Rs. {orderTotal(order).toLocaleString('en-IN')}</b>
+                <em className={status}>{status}</em>
+                <a href={order.pdf_url}>PDF</a>
+              </article>
+            );
+          })}
+        </div>
+      ) : (
+        <p className="admin-empty">No saved orders yet.</p>
+      )}
+    </section>
+  );
+
   return (
     <main className="page-shell admin-shell">
       <section className="admin-page">
-        <div className="page-heading">
-          <p className="eyebrow">Owner access</p>
-          <h1>Nathan Sweets Admin</h1>
-          <p>Private owner view for checking cart demand and menu items.</p>
-        </div>
-
         {!isAdmin ? (
           <form className="admin-login" onSubmit={login}>
             <label>
-              Owner Passcode
+              Admin Passcode
               <input
                 type="password"
                 value={passcode}
@@ -657,79 +1329,72 @@ function AdminPage({ cartItems, products, onNavigate, onAddProduct, onUpdateProd
             <button className="btn outline-dark" type="button" onClick={() => onNavigate('home')}>Back to Website</button>
           </form>
         ) : (
-          <>
-            <div className="admin-actions">
-              <article>
-                <span>Cart Items</span>
-                <strong>{totalItems}</strong>
-              </article>
-              <article>
-                <span>Menu Products</span>
-                <strong>{products.length}</strong>
-              </article>
-              <button className="btn primary" onClick={() => onNavigate('cart')}>View Customer Cart</button>
-              <button className="btn outline-dark" onClick={() => onNavigate('home')}>Back to Website</button>
-            </div>
-
-            <form className="admin-editor" onSubmit={submitNewProduct}>
-              <div className="editor-heading">
-                <h2>Add New Menu Item</h2>
-                <p>Owner can add sweets or snacks with cost manually.</p>
+          <div className="admin-dashboard">
+            <aside className="dashboard-sidebar">
+              <LogoMark />
+              <strong>Nathan Sweets</strong>
+              <span>Dindigul</span>
+              <nav>
+                {adminNav.map(([page, label, icon]) => (
+                  <button
+                    key={page}
+                    className={activeAdminPage === page ? 'active' : ''}
+                    onClick={() => setActiveAdminPage(page)}
+                  >
+                    <Icon>{icon}</Icon>
+                    {label}
+                  </button>
+                ))}
+              </nav>
+              <div className="dashboard-store-card">
+                <Icon>Shop</Icon>
+                <span>Nathan Sweets<br />Dindigul, Tamil Nadu</span>
               </div>
-              <label>
-                Item Name
-                <input value={newProduct.name} onChange={(event) => updateNewProduct('name', event.target.value)} placeholder="Example: Badusha" />
-              </label>
-              <label>
-                Category
-                <select value={newProduct.category} onChange={(event) => updateNewProduct('category', event.target.value)}>
-                  <option value="Sweets">Sweets</option>
-                  <option value="Snacks">Snacks</option>
-                </select>
-              </label>
-              <label>
-                Cost
-                <input value={newProduct.price} onChange={(event) => updateNewProduct('price', event.target.value)} placeholder="Example: Rs. 320/kg" />
-              </label>
-              <label>
-                Image Path or URL
-                <input value={newProduct.image} onChange={(event) => updateNewProduct('image', event.target.value)} placeholder="/assets/products/laddu.png" />
-              </label>
-              <label className="wide-field">
-                Description
-                <textarea value={newProduct.description} onChange={(event) => updateNewProduct('description', event.target.value)} placeholder="Short menu description" />
-              </label>
-              {error && <p className="form-error wide-field">{error}</p>}
-              <button className="btn primary" type="submit">Add Item</button>
-            </form>
+            </aside>
 
-            <div className="admin-grid">
-              {products.map((product) => (
-                <article className="admin-product" key={product.name}>
-                  <img src={product.image} alt={product.name} />
+            <div className="dashboard-content">
+              <header className="dashboard-topbar">
+                <div>
+                  <button className="menu-toggle dashboard-menu" aria-label="Dashboard menu">
+                    <span />
+                    <span />
+                    <span />
+                  </button>
+                  <h1>{activeAdminPage === 'dashboard' ? 'Dashboard' : adminNav.find(([page]) => page === activeAdminPage)?.[1]}</h1>
+                  <p>Welcome back, Admin!</p>
+                </div>
+                <label className="dashboard-search">
+                  <input placeholder="Search anything..." />
+                  <span>Search</span>
+                </label>
+                <div className="admin-profile-pill">
+                  <span>A</span>
                   <div>
-                    <h3>{product.name}</h3>
-                    <label>
-                      Cost
-                      <input value={product.price} onChange={(event) => onUpdateProduct(product.name, 'price', event.target.value)} />
-                    </label>
-                    <label>
-                      Category
-                      <select value={product.category} onChange={(event) => onUpdateProduct(product.name, 'category', event.target.value)}>
-                        <option value="Sweets">Sweets</option>
-                        <option value="Snacks">Snacks</option>
-                      </select>
-                    </label>
-                    <label>
-                      Description
-                      <textarea value={product.description} onChange={(event) => onUpdateProduct(product.name, 'description', event.target.value)} />
-                    </label>
-                    <button className="text-button" onClick={() => onRemoveProduct(product.name)}>Remove Item</button>
+                    <strong>Admin User</strong>
+                    <small>Super Admin</small>
                   </div>
+                </div>
+              </header>
+
+              <div className="admin-actions compact-actions">
+                <article>
+                  <span>Cart Items</span>
+                  <strong>{totalItems}</strong>
                 </article>
-              ))}
+                <button className="btn outline-dark" onClick={() => onNavigate('home')}>Back to Website</button>
+              </div>
+
+              {activeAdminPage === 'dashboard' && renderDashboard()}
+              {activeAdminPage === 'products' && renderProductsAdmin()}
+              {activeAdminPage === 'orders' && renderOrdersAdmin()}
+              {!['dashboard', 'products', 'orders'].includes(activeAdminPage) && (
+                <section className="dashboard-panel">
+                  <h2>{adminNav.find(([page]) => page === activeAdminPage)?.[1]}</h2>
+                  <p className="admin-empty">This admin-only section is ready for future controls.</p>
+                </section>
+              )}
             </div>
-          </>
+          </div>
         )}
       </section>
     </main>
@@ -802,7 +1467,7 @@ function Footer({ onNavigate }) {
         <h3>Contact</h3>
         <p>{shopAddress}</p>
         <p>+91 98949 35114</p>
-        <button className="owner-button" onClick={() => onNavigate('admin')}>Owner Login</button>
+        <button className="admin-button" onClick={() => onNavigate('admin')}>Admin Login</button>
         <div className="socials" aria-label="Social media links">
           <a href="#home" aria-label="Instagram">IG</a>
           <a href="#home" aria-label="Facebook">FB</a>
@@ -830,7 +1495,7 @@ function ScrollTop() {
   );
 }
 
-function WebsitePage({ currentPage, products, onAdd, onNavigate }) {
+function WebsitePage({ currentPage, products, onAdd, onNavigate, onOrderNow }) {
   switch (currentPage) {
     case 'about':
       return (
@@ -874,7 +1539,7 @@ function WebsitePage({ currentPage, products, onAdd, onNavigate }) {
     default:
       return (
         <main>
-          <Hero onNavigate={onNavigate} />
+          <Hero onNavigate={onNavigate} onOrderNow={onOrderNow} />
         </main>
       );
   }
@@ -885,11 +1550,38 @@ function App() {
   const [cart, setCart] = useState([]);
   const [loading, setLoading] = useState(true);
   const [currentPage, setCurrentPage] = useState(getPageFromHash);
+  const [customers, setCustomers] = useState(() => readStoredJson(customerStorageKey, []));
+  const [customer, setCustomer] = useState(() => readStoredJson(currentCustomerKey, null));
+  const [toasts, setToasts] = useState([]);
+
+  const notify = (title, message, type = 'info') => {
+    const id = Date.now() + Math.random();
+    setToasts((items) => [...items, { id, title, message, type }]);
+    window.setTimeout(() => {
+      setToasts((items) => items.filter((toast) => toast.id !== id));
+    }, 3600);
+  };
+
+  const dismissToast = (id) => {
+    setToasts((items) => items.filter((toast) => toast.id !== id));
+  };
 
   useEffect(() => {
     const timer = window.setTimeout(() => setLoading(false), 650);
     return () => window.clearTimeout(timer);
   }, []);
+
+  useEffect(() => {
+    window.localStorage.setItem(customerStorageKey, JSON.stringify(customers));
+  }, [customers]);
+
+  useEffect(() => {
+    if (customer) {
+      window.localStorage.setItem(currentCustomerKey, JSON.stringify(customer));
+    } else {
+      window.localStorage.removeItem(currentCustomerKey);
+    }
+  }, [customer]);
 
   useEffect(() => {
     const syncPageFromUrl = () => setCurrentPage(getPageFromHash());
@@ -928,11 +1620,55 @@ function App() {
     .filter(Boolean);
 
   const cartCount = cartItems.reduce((total, item) => total + item.quantity, 0);
+  const showSiteChrome = !['customer', 'admin'].includes(currentPage);
 
   const navigate = (page) => {
     setCurrentPage(page);
     window.history.pushState(null, '', `#${page}`);
     window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  const orderNow = () => {
+    if (customer) {
+      notify('Welcome back', 'Opening your customer panel before checkout.', 'success');
+      navigate('customer');
+      return;
+    }
+    notify('Customer login needed', 'Create an account or login to continue ordering.', 'info');
+    navigate('auth');
+  };
+
+  const signupCustomer = (newCustomer) => {
+    const exists = customers.some((item) => item.email === newCustomer.email);
+    if (exists) {
+      notify('Account already exists', 'Please login with this email instead.', 'warning');
+      return;
+    }
+    const savedCustomer = {
+      ...newCustomer,
+      id: Date.now(),
+    };
+    setCustomers((items) => [...items, savedCustomer]);
+    setCustomer(savedCustomer);
+    notify('Account created', `Welcome ${savedCustomer.name}. Your customer panel is ready.`, 'success');
+    navigate('customer');
+  };
+
+  const loginCustomer = (email, password) => {
+    const matchedCustomer = customers.find((item) => item.email === email && item.password === password);
+    if (!matchedCustomer) {
+      notify('Login failed', 'Email or password is incorrect.', 'error');
+      return;
+    }
+    setCustomer(matchedCustomer);
+    notify('Login successful', `Welcome back, ${matchedCustomer.name}.`, 'success');
+    navigate('customer');
+  };
+
+  const logoutCustomer = () => {
+    setCustomer(null);
+    notify('Logged out', 'Customer session closed successfully.', 'info');
+    navigate('home');
   };
 
   const addToCart = (name) => {
@@ -949,6 +1685,7 @@ function App() {
     });
 
     if (product) {
+      notify('Added to cart', `${product.name} has been added to your sweet box.`, 'success');
       postJson('/api/cart/add/', {
         product_name: product.name,
         category: product.category,
@@ -976,6 +1713,7 @@ function App() {
     }).catch((error) => {
       console.error('Unable to update cart item in database', error);
     });
+    notify(change > 0 ? 'Quantity increased' : 'Quantity updated', `${name} quantity changed.`, 'info');
   };
 
   const removeCartItem = (name) => {
@@ -986,6 +1724,7 @@ function App() {
     }).catch((error) => {
       console.error('Unable to remove cart item from database', error);
     });
+    notify('Removed from cart', `${name} was removed from your cart.`, 'warning');
   };
 
   const clearCart = () => {
@@ -994,11 +1733,22 @@ function App() {
     postJson('/api/cart/clear/').catch((error) => {
       console.error('Unable to clear cart database', error);
     });
+    notify('Cart cleared', 'All selected items were removed.', 'warning');
   };
 
   const submitOrder = async (orderData) => {
     const data = await postJson('/api/orders/submit/', orderData);
     setCart([]);
+    if (customer && data.order) {
+      const updatedCustomer = {
+        ...customer,
+        orders: [data.order, ...(customer.orders || [])],
+      };
+      setCustomer(updatedCustomer);
+      setCustomers((items) => items.map((item) => (
+        item.email === updatedCustomer.email ? updatedCustomer : item
+      )));
+    }
     return data;
   };
 
@@ -1033,23 +1783,61 @@ function App() {
           <span>Nathan Sweets</span>
         </div>
       )}
-      <Header cartCount={cartCount} currentPage={currentPage} onNavigate={navigate} />
+      {showSiteChrome && (
+        <Header
+          cartCount={cartCount}
+          currentPage={currentPage}
+          customer={customer}
+          onNavigate={navigate}
+          onOrderNow={orderNow}
+          onLogout={logoutCustomer}
+        />
+      )}
       {['home', 'about', 'sweets', 'highlight', 'offers', 'gallery', 'contact'].includes(currentPage) && (
         <WebsitePage
           currentPage={currentPage}
           products={products}
           onAdd={addToCart}
           onNavigate={navigate}
+          onOrderNow={orderNow}
+        />
+      )}
+      {currentPage === 'auth' && (
+        <AuthPage
+          onNavigate={navigate}
+          onSignup={signupCustomer}
+          onLogin={loginCustomer}
+          notify={notify}
+        />
+      )}
+      {currentPage === 'customer' && customer && (
+        <CustomerPanel
+          customer={customer}
+          cartItems={cartItems}
+          products={products}
+          onAdd={addToCart}
+          onNavigate={navigate}
+          onLogout={logoutCustomer}
+        />
+      )}
+      {currentPage === 'customer' && !customer && (
+        <AuthPage
+          onNavigate={navigate}
+          onSignup={signupCustomer}
+          onLogin={loginCustomer}
+          notify={notify}
         />
       )}
       {currentPage === 'cart' && (
         <CartPage
           cartItems={cartItems}
+          customer={customer}
           onNavigate={navigate}
           onUpdateQuantity={updateCartQuantity}
           onRemoveItem={removeCartItem}
           onClearCart={clearCart}
           onSubmitOrder={submitOrder}
+          notify={notify}
         />
       )}
       {currentPage === 'admin' && (
@@ -1062,8 +1850,9 @@ function App() {
           onRemoveProduct={removeProduct}
         />
       )}
-      <Footer onNavigate={navigate} />
+      {showSiteChrome && <Footer onNavigate={navigate} />}
       <ScrollTop />
+      <ToastViewport toasts={toasts} onDismiss={dismissToast} />
     </>
   );
 }
