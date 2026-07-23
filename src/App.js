@@ -128,8 +128,8 @@ const shopAddress = 'Nagal Nagar, South, Dindigul-624001, Tamil Nadu';
 const customerStorageKey = 'nathanCustomers';
 const currentCustomerKey = 'nathanCurrentCustomer';
 
-const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const phonePattern = /^[6-9]\d{9}$/;
+const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 const readStoredJson = (key, fallback) => {
   try {
@@ -147,12 +147,13 @@ const postJson = async (url, data = {}) => {
     },
     body: JSON.stringify(data),
   });
+  const payload = await response.json().catch(() => ({}));
 
   if (!response.ok) {
-    throw new Error(`Request failed: ${response.status}`);
+    throw new Error(payload.error || `Request failed: ${response.status}`);
   }
 
-  return response.json();
+  return payload;
 };
 
 function Icon({ children }) {
@@ -689,19 +690,21 @@ function ToastViewport({ toasts, onDismiss }) {
   );
 }
 
-function AuthPage({ onNavigate, onSignup, onLogin, notify }) {
-  const [mode, setMode] = useState('signup');
+function AuthPage({ customers, onNavigate, onSignup, onLogin, notify }) {
+  const [mode, setMode] = useState('login');
+  const [otpStep, setOtpStep] = useState(false);
+  const [enteredOtp, setEnteredOtp] = useState('');
+  const [pendingCustomer, setPendingCustomer] = useState(null);
+  const [isSendingOtp, setIsSendingOtp] = useState(false);
+  const [isVerifyingOtp, setIsVerifyingOtp] = useState(false);
   const [signup, setSignup] = useState({
     name: '',
     email: '',
     phone: '',
-    password: '',
-    confirmPassword: '',
     address: '',
   });
   const [login, setLogin] = useState({
     email: '',
-    password: '',
   });
   const [errors, setErrors] = useState({});
 
@@ -726,12 +729,6 @@ function AuthPage({ onNavigate, onSignup, onLogin, notify }) {
     if (!phonePattern.test(signup.phone.trim())) {
       nextErrors.phone = 'Enter a valid 10 digit Indian mobile number.';
     }
-    if (signup.password.length < 6) {
-      nextErrors.password = 'Password must be at least 6 characters.';
-    }
-    if (signup.confirmPassword !== signup.password) {
-      nextErrors.confirmPassword = 'Passwords do not match.';
-    }
     if (signup.address.trim().length < 8) {
       nextErrors.address = 'Enter a clear delivery address.';
     }
@@ -742,38 +739,114 @@ function AuthPage({ onNavigate, onSignup, onLogin, notify }) {
   const validateLogin = () => {
     const nextErrors = {};
     if (!emailPattern.test(login.email.trim())) {
-      nextErrors.loginEmail = 'Enter your registered email.';
-    }
-    if (!login.password) {
-      nextErrors.loginPassword = 'Enter your password.';
+      nextErrors.loginEmail = 'Enter your registered email address.';
     }
     setErrors(nextErrors);
     return Object.keys(nextErrors).length === 0;
   };
 
-  const submitSignup = (event) => {
+  const sendOtp = async ({ phone, email }) => {
+    if (isSendingOtp) {
+      return false;
+    }
+    setIsSendingOtp(true);
+    try {
+      const data = await postJson('/api/auth/send-otp/', { phone, email });
+      setEnteredOtp('');
+      setOtpStep(true);
+      const destination = data.delivery_channel === 'email'
+        ? email
+        : `+91 ${phone}`;
+      notify('OTP sent', `OTP sent to ${destination}. Please check and enter it here.`, 'success');
+      return true;
+    } catch (error) {
+      notify('OTP failed', error.message || 'Unable to send OTP. Please try again.', 'error');
+      console.error('Unable to send OTP', error);
+      return false;
+    } finally {
+      setIsSendingOtp(false);
+    }
+  };
+
+  const submitSignup = async (event) => {
     event.preventDefault();
+    if (isSendingOtp) {
+      return;
+    }
     if (!validateSignup()) {
       notify('Check signup details', 'Some fields need correction before creating your account.', 'error');
       return;
     }
-    onSignup({
+    const customerData = {
       name: signup.name.trim(),
       email: signup.email.trim().toLowerCase(),
       phone: signup.phone.trim(),
-      password: signup.password,
       address: signup.address.trim(),
       orders: [],
+    };
+    const otpSent = await sendOtp({
+      phone: customerData.phone,
+      email: customerData.email,
     });
+    if (otpSent) {
+      setPendingCustomer(customerData);
+    }
   };
 
-  const submitLogin = (event) => {
+  const submitLogin = async (event) => {
     event.preventDefault();
-    if (!validateLogin()) {
-      notify('Check login details', 'Please enter a valid email and password.', 'error');
+    if (isSendingOtp) {
       return;
     }
-    onLogin(login.email.trim().toLowerCase(), login.password);
+    if (!validateLogin()) {
+      notify('Check login details', 'Please enter a valid registered email address.', 'error');
+      return;
+    }
+    const email = login.email.trim().toLowerCase();
+    const matchedCustomer = customers.find((item) => item.email === email);
+    if (!matchedCustomer) {
+      notify('Login failed', 'No customer account found for this email address.', 'error');
+      return;
+    }
+    const otpSent = await sendOtp({
+      phone: matchedCustomer.phone,
+      email: matchedCustomer.email,
+    });
+    if (otpSent) {
+      setPendingCustomer({
+        email: matchedCustomer.email,
+        phone: matchedCustomer.phone,
+      });
+    }
+  };
+
+  const verifyOtp = async (event) => {
+    event.preventDefault();
+    if (isVerifyingOtp) {
+      return;
+    }
+    setIsVerifyingOtp(true);
+    try {
+      await postJson('/api/auth/verify-otp/', {
+        phone: pendingCustomer.phone,
+        otp: enteredOtp.trim(),
+      });
+    } catch (error) {
+      setErrors({ otp: 'Invalid or expired OTP. Please try again.' });
+      notify('Invalid OTP', 'The OTP is incorrect or expired.', 'error');
+      console.error('Unable to verify OTP', error);
+      return;
+    } finally {
+      setIsVerifyingOtp(false);
+    }
+
+    if (mode === 'signup') {
+      onSignup(pendingCustomer);
+    } else {
+      onLogin(pendingCustomer.email);
+    }
+    setOtpStep(false);
+    setPendingCustomer(null);
   };
 
   return (
@@ -792,22 +865,54 @@ function AuthPage({ onNavigate, onSignup, onLogin, notify }) {
         </div>
 
         <div className="auth-card">
+          <div className="auth-card-header">
+            <LogoMark />
+            <div>
+              <p className="eyebrow">Nathan Sweets</p>
+              <h2>{mode === 'login' ? 'Customer Login' : 'Create Account'}</h2>
+              <span>{mode === 'login' ? 'Login to continue your sweet order.' : 'Register once for faster checkout.'}</span>
+            </div>
+          </div>
+
           <div className="auth-tabs" role="tablist" aria-label="Customer authentication">
-            <button className={mode === 'signup' ? 'active' : ''} onClick={() => {
-              setMode('signup');
-              setErrors({});
-            }}>
-              Sign Up
-            </button>
             <button className={mode === 'login' ? 'active' : ''} onClick={() => {
               setMode('login');
               setErrors({});
             }}>
               Login
             </button>
+            <button className={mode === 'signup' ? 'active' : ''} onClick={() => {
+              setMode('signup');
+              setErrors({});
+            }}>
+              Sign Up
+            </button>
           </div>
 
-          {mode === 'signup' ? (
+          {otpStep ? (
+            <form className="auth-form otp-form" onSubmit={verifyOtp}>
+              <div className="wide-field otp-box">
+                <Icon>OK</Icon>
+                <h3>Verify OTP</h3>
+                <p>Enter the 6 digit OTP sent to your registered contact.</p>
+              </div>
+              <label className="wide-field">
+                OTP Code
+                <input value={enteredOtp} onChange={(event) => {
+                  setEnteredOtp(event.target.value.replace(/\D/g, '').slice(0, 6));
+                  setErrors((current) => ({ ...current, otp: '' }));
+                }} placeholder="Enter 6 digit OTP" />
+                {errors.otp && <span>{errors.otp}</span>}
+              </label>
+              <button className="btn primary wide-field" type="submit" disabled={isVerifyingOtp}>
+                {isVerifyingOtp ? 'Verifying...' : 'Verify & Continue'}
+              </button>
+              <button className="btn secondary-light wide-field" type="button" disabled={isVerifyingOtp} onClick={() => {
+                setOtpStep(false);
+                setPendingCustomer(null);
+              }}>Change Mobile Number</button>
+            </form>
+          ) : mode === 'signup' ? (
             <form className="auth-form" onSubmit={submitSignup}>
               <label>
                 Full Name
@@ -824,36 +929,25 @@ function AuthPage({ onNavigate, onSignup, onLogin, notify }) {
                 <input value={signup.phone} onChange={(event) => updateSignup('phone', event.target.value)} placeholder="9876543210" />
                 {errors.phone && <span>{errors.phone}</span>}
               </label>
-              <label>
-                Password
-                <input type="password" value={signup.password} onChange={(event) => updateSignup('password', event.target.value)} placeholder="Minimum 6 characters" />
-                {errors.password && <span>{errors.password}</span>}
-              </label>
-              <label>
-                Confirm Password
-                <input type="password" value={signup.confirmPassword} onChange={(event) => updateSignup('confirmPassword', event.target.value)} placeholder="Repeat password" />
-                {errors.confirmPassword && <span>{errors.confirmPassword}</span>}
-              </label>
               <label className="wide-field">
                 Delivery Address
                 <textarea value={signup.address} onChange={(event) => updateSignup('address', event.target.value)} placeholder="Door no, street, area, city" />
                 {errors.address && <span>{errors.address}</span>}
               </label>
-              <button className="btn primary wide-field" type="submit">Create Customer Account</button>
+              <button className="btn primary wide-field" type="submit" disabled={isSendingOtp}>
+                {isSendingOtp ? 'Sending OTP...' : 'Create Customer Account'}
+              </button>
             </form>
           ) : (
             <form className="auth-form" onSubmit={submitLogin}>
               <label className="wide-field">
                 Email
-                <input value={login.email} onChange={(event) => updateLogin('email', event.target.value)} placeholder="Registered email" />
+                <input value={login.email} onChange={(event) => updateLogin('email', event.target.value)} placeholder="Registered email address" />
                 {errors.loginEmail && <span>{errors.loginEmail}</span>}
               </label>
-              <label className="wide-field">
-                Password
-                <input type="password" value={login.password} onChange={(event) => updateLogin('password', event.target.value)} placeholder="Enter password" />
-                {errors.loginPassword && <span>{errors.loginPassword}</span>}
-              </label>
-              <button className="btn primary wide-field" type="submit">Login to Customer Panel</button>
+              <button className="btn primary wide-field" type="submit" disabled={isSendingOtp}>
+                {isSendingOtp ? 'Sending OTP...' : 'Send OTP'}
+              </button>
               <button className="btn secondary-light wide-field" type="button" onClick={() => onNavigate('home')}>Back to Website</button>
             </form>
           )}
@@ -875,7 +969,6 @@ function CustomerPanel({ customer, cartItems, onNavigate, onLogout }) {
           <LogoMark />
           <div className="customer-avatar">{customer.name.charAt(0).toUpperCase()}</div>
           <h1>{customer.name}</h1>
-          <p>{customer.email}</p>
           <p>{customer.phone}</p>
           <button className="btn primary" onClick={() => onNavigate('sweets')}>Browse Sweets</button>
           <button className="btn secondary-light" onClick={() => onNavigate('cart')}>Open Cart</button>
@@ -1314,47 +1407,59 @@ function AdminPage({ cartItems, products, onNavigate, onAddProduct, onUpdateProd
     <main className="page-shell admin-shell">
       <section className="admin-page">
         {!isAdmin ? (
-          <form className="admin-login" onSubmit={login}>
-            <label>
-              Admin Passcode
-              <input
-                type="password"
-                value={passcode}
-                onChange={(event) => setPasscode(event.target.value)}
-                placeholder="Enter passcode"
-              />
-            </label>
-            {error && <p className="form-error">{error}</p>}
-            <button className="btn primary" type="submit">Open Admin Page</button>
-            <button className="btn outline-dark" type="button" onClick={() => onNavigate('home')}>Back to Website</button>
-          </form>
-        ) : (
-          <div className="admin-dashboard">
-            <aside className="dashboard-sidebar">
+          <div className="admin-login-wrap">
+            <div className="admin-login-brand">
               <LogoMark />
-              <strong>Nathan Sweets</strong>
+              <h1>Nathan Sweets</h1>
               <span>Dindigul</span>
-              <nav>
-                {adminNav.map(([page, label, icon]) => (
-                  <button
-                    key={page}
-                    className={activeAdminPage === page ? 'active' : ''}
-                    onClick={() => setActiveAdminPage(page)}
-                  >
-                    <Icon>{icon}</Icon>
-                    {label}
-                  </button>
-                ))}
-              </nav>
-              <div className="dashboard-store-card">
-                <Icon>Shop</Icon>
-                <span>Nathan Sweets<br />Dindigul, Tamil Nadu</span>
+            </div>
+            <form className="admin-login" onSubmit={login}>
+              <label>
+                Admin Passcode
+                <input
+                  type="password"
+                  value={passcode}
+                  onChange={(event) => setPasscode(event.target.value)}
+                  placeholder="Enter passcode"
+                />
+              </label>
+              {error && <p className="form-error">{error}</p>}
+              <button className="btn primary" type="submit">Open Admin Page</button>
+              <button className="btn outline-dark" type="button" onClick={() => onNavigate('home')}>Back to Website</button>
+            </form>
+          </div>
+        ) : (
+          <div className="admin-dashboard-shell">
+            <div className="admin-dashboard-brand">
+              <LogoMark />
+              <div>
+                <h1>Nathan Sweets</h1>
+                <span>Dindigul</span>
               </div>
-            </aside>
+            </div>
+            <div className="admin-dashboard">
+              <aside className="dashboard-sidebar">
+                <nav>
+                  {adminNav.map(([page, label, icon]) => (
+                    <button
+                      key={page}
+                      className={activeAdminPage === page ? 'active' : ''}
+                      onClick={() => setActiveAdminPage(page)}
+                    >
+                      <Icon>{icon}</Icon>
+                      {label}
+                    </button>
+                  ))}
+                </nav>
+                <div className="dashboard-store-card">
+                  <Icon>Shop</Icon>
+                  <span>Nathan Sweets<br />Dindigul, Tamil Nadu</span>
+                </div>
+              </aside>
 
-            <div className="dashboard-content">
+              <div className="dashboard-content">
               <header className="dashboard-topbar">
-                <div>
+                <div className="dashboard-title-block">
                   <button className="menu-toggle dashboard-menu" aria-label="Dashboard menu">
                     <span />
                     <span />
@@ -1393,6 +1498,7 @@ function AdminPage({ cartItems, products, onNavigate, onAddProduct, onUpdateProd
                   <p className="admin-empty">This admin-only section is ready for future controls.</p>
                 </section>
               )}
+              </div>
             </div>
           </div>
         )}
@@ -1639,7 +1745,7 @@ function App() {
   };
 
   const signupCustomer = (newCustomer) => {
-    const exists = customers.some((item) => item.email === newCustomer.email);
+    const exists = customers.some((item) => item.email === newCustomer.email || item.phone === newCustomer.phone);
     if (exists) {
       notify('Account already exists', 'Please login with this email instead.', 'warning');
       return;
@@ -1654,10 +1760,10 @@ function App() {
     navigate('customer');
   };
 
-  const loginCustomer = (email, password) => {
-    const matchedCustomer = customers.find((item) => item.email === email && item.password === password);
+  const loginCustomer = (email) => {
+    const matchedCustomer = customers.find((item) => item.email === email);
     if (!matchedCustomer) {
-      notify('Login failed', 'Email or password is incorrect.', 'error');
+      notify('Login failed', 'No customer account found for this email address.', 'error');
       return;
     }
     setCustomer(matchedCustomer);
@@ -1746,7 +1852,7 @@ function App() {
       };
       setCustomer(updatedCustomer);
       setCustomers((items) => items.map((item) => (
-        item.email === updatedCustomer.email ? updatedCustomer : item
+        item.phone === updatedCustomer.phone ? updatedCustomer : item
       )));
     }
     return data;
@@ -1804,6 +1910,7 @@ function App() {
       )}
       {currentPage === 'auth' && (
         <AuthPage
+          customers={customers}
           onNavigate={navigate}
           onSignup={signupCustomer}
           onLogin={loginCustomer}
@@ -1822,6 +1929,7 @@ function App() {
       )}
       {currentPage === 'customer' && !customer && (
         <AuthPage
+          customers={customers}
           onNavigate={navigate}
           onSignup={signupCustomer}
           onLogin={loginCustomer}

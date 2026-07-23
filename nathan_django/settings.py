@@ -73,6 +73,9 @@ DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 
 OWNER_EMAIL = os.environ.get("OWNER_EMAIL", "harishkumar05.dgl@gmail.com")
 DEFAULT_FROM_EMAIL = os.environ.get("DEFAULT_FROM_EMAIL", OWNER_EMAIL)
+FAST2SMS_API_KEY = os.environ.get("FAST2SMS_API_KEY", "")
+OTP_EXPIRY_SECONDS = int(os.environ.get("OTP_EXPIRY_SECONDS", "300"))
+OTP_DEBUG = os.environ.get("OTP_DEBUG", "False").lower() == "true"
 
 if os.environ.get("EMAIL_HOST_PASSWORD"):
     EMAIL_IS_CONFIGURED = True

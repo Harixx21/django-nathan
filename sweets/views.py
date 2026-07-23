@@ -1,8 +1,12 @@
 import json
+import random
+import time
+import urllib.parse
+import urllib.request
 from pathlib import Path
 
 from django.conf import settings
-from django.core.mail import EmailMessage
+from django.core.mail import EmailMessage, send_mail
 from django.http import FileResponse, Http404, HttpResponse, JsonResponse
 from django.shortcuts import render
 from django.views.decorators.csrf import csrf_exempt
@@ -10,6 +14,9 @@ from reportlab.lib.pagesizes import A4
 from reportlab.pdfgen import canvas
 
 from .models import CartItem, Order, OrderItem
+
+
+OTP_STORE = {}
 
 
 def index(request):
@@ -171,6 +178,124 @@ def parse_json_body(request):
         return json.loads(request.body.decode("utf-8") or "{}")
     except json.JSONDecodeError:
         return {}
+
+
+def normalize_phone(phone):
+    digits = "".join(ch for ch in str(phone) if ch.isdigit())
+    if len(digits) == 12 and digits.startswith("91"):
+        digits = digits[2:]
+    return digits
+
+
+def normalize_email(email):
+    return str(email or "").strip().lower()
+
+
+def send_fast2sms_otp(phone, otp):
+    if not settings.FAST2SMS_API_KEY:
+        if settings.OTP_DEBUG:
+            return {"debug": True, "message": "FAST2SMS_API_KEY is not configured."}
+        raise RuntimeError("FAST2SMS_API_KEY is not configured.")
+
+    query = urllib.parse.urlencode(
+        {
+            "route": "otp",
+            "variables_values": otp,
+            "numbers": phone,
+        }
+    )
+    request = urllib.request.Request(
+        f"https://www.fast2sms.com/dev/bulkV2?{query}",
+        headers={
+            "Authorization": settings.FAST2SMS_API_KEY,
+            "Accept": "application/json",
+        },
+        method="GET",
+    )
+    with urllib.request.urlopen(request, timeout=10) as response:
+        payload = response.read().decode("utf-8")
+    return json.loads(payload or "{}")
+
+
+def send_email_otp(email, otp):
+    if not settings.EMAIL_IS_CONFIGURED:
+        raise RuntimeError("Email SMTP is not configured.")
+
+    sent = send_mail(
+        "Nathan Sweets OTP",
+        f"Your Nathan Sweets OTP is {otp}. It is valid for 5 minutes.",
+        settings.DEFAULT_FROM_EMAIL,
+        [email],
+        fail_silently=False,
+    )
+    return {"sent": sent}
+
+
+@csrf_exempt
+def send_otp(request):
+    if request.method != "POST":
+        return JsonResponse({"error": "Only POST is allowed."}, status=405)
+
+    data = parse_json_body(request)
+    phone = normalize_phone(data.get("phone") or "")
+    email = normalize_email(data.get("email") or "")
+
+    if len(phone) != 10 or phone[0] not in "6789":
+        return JsonResponse({"error": "Valid 10 digit Indian mobile number is required."}, status=400)
+    if email and ("@" not in email or "." not in email):
+        return JsonResponse({"error": "Valid email address is required."}, status=400)
+
+    otp = f"{random.randint(100000, 999999)}"
+    expires_at = time.time() + settings.OTP_EXPIRY_SECONDS
+    try:
+        if settings.FAST2SMS_API_KEY:
+            provider_response = send_fast2sms_otp(phone, otp)
+            delivery_channel = "phone"
+        elif email:
+            provider_response = send_email_otp(email, otp)
+            delivery_channel = "email"
+        else:
+            raise RuntimeError("SMS API key is missing and no email is available for OTP.")
+    except Exception as error:
+        return JsonResponse({"sent": False, "error": str(error)}, status=502)
+
+    OTP_STORE[f"phone:{phone}"] = {"otp": otp, "expires_at": expires_at}
+    if email:
+        OTP_STORE[f"email:{email}"] = {"otp": otp, "expires_at": expires_at}
+
+    response_data = {
+        "sent": True,
+        "phone": phone,
+        "email": email,
+        "delivery_channel": delivery_channel,
+        "expires_in": settings.OTP_EXPIRY_SECONDS,
+    }
+    if settings.OTP_DEBUG:
+        response_data["provider_response"] = provider_response
+    return JsonResponse(response_data)
+
+
+@csrf_exempt
+def verify_otp(request):
+    if request.method != "POST":
+        return JsonResponse({"error": "Only POST is allowed."}, status=405)
+
+    data = parse_json_body(request)
+    phone = normalize_phone(data.get("phone") or "")
+    otp = "".join(ch for ch in str(data.get("otp") or "") if ch.isdigit())
+    destination_key = f"phone:{phone}"
+    stored = OTP_STORE.get(destination_key)
+
+    if not stored:
+        return JsonResponse({"verified": False, "error": "OTP not found. Please request a new OTP."}, status=400)
+    if time.time() > stored["expires_at"]:
+        OTP_STORE.pop(destination_key, None)
+        return JsonResponse({"verified": False, "error": "OTP expired. Please request a new OTP."}, status=400)
+    if otp != stored["otp"]:
+        return JsonResponse({"verified": False, "error": "Invalid OTP."}, status=400)
+
+    OTP_STORE.pop(destination_key, None)
+    return JsonResponse({"verified": True, "phone": phone})
 
 
 def draw_wrapped_text(pdf, text, x, y, max_chars=82, line_height=15):

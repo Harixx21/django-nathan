@@ -13,8 +13,10 @@ from sweets.views import (
     order_pdf,
     order_table,
     remove_cart_item,
+    send_otp,
     submit_order,
     update_cart_item,
+    verify_otp,
 )
 
 
@@ -29,6 +31,8 @@ urlpatterns = [
     path("api/cart/update/", update_cart_item, name="update_cart_item"),
     path("api/cart/remove/", remove_cart_item, name="remove_cart_item"),
     path("api/cart/clear/", clear_cart, name="clear_cart"),
+    path("api/auth/send-otp/", send_otp, name="send_otp"),
+    path("api/auth/verify-otp/", verify_otp, name="verify_otp"),
     path("api/orders/", order_items, name="order_items"),
     path("api/orders/submit/", submit_order, name="submit_order"),
     path("api/orders/<int:order_id>/pdf/", order_pdf, name="order_pdf"),
