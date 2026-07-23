@@ -6,6 +6,8 @@ Nathan Sweets is a full stack shop website built for a local sweet store in Dind
 
 Built a responsive e-commerce style website for a traditional sweets shop with customer ordering, cart persistence, owner admin controls, PDF order generation, and email-ready order notifications.
 
+Live demo: https://django-nathan-production.up.railway.app/
+
 ## Key Features
 
 - Responsive React storefront with Home, About, Menu, Highlights, Offers, Gallery, Contact, Cart, and Admin pages.
